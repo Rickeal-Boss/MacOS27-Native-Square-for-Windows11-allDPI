@@ -182,7 +182,7 @@ def check_cur(path, label):
         a = img.split()[-1].load()
         near = any(0 <= hx + dx < w_ and 0 <= hy + dy < h_
                    and a[hx + dx, hy + dy] > 0
-                   for dy in (-2, -1, 0, 1, 2) for dx in (-2, 0, 1, 2))
+                   for dy in (-2, -1, 0, 1, 2) for dx in (-2, -1, 0, 1, 2))
         if not near:
             stray.append(f"{w_}px hot({hx},{hy})")
     if stray:
@@ -473,7 +473,7 @@ def run(cur_dir, ani_dir):
     # cursor-pack failure: Windows does not report it, that one role just keeps
     # showing the default pointer.
     import re as _re
-    referenced = set(_re.findall(r"MacOS27-Native-Square\\([A-Za-z0-9_]+\\."
+    referenced = set(_re.findall(r"MacOS27-Native-Square\\([A-Za-z0-9_]+\.[^"]*"
                                  r"(?:cur|ani))", decoded))
     on_disk = {f for f in os.listdir(os.path.join(ROOT, "cur"))} | \
               {f for f in os.listdir(os.path.join(ROOT, "ani"))}
