@@ -473,7 +473,8 @@ def run(cur_dir, ani_dir):
     # cursor-pack failure: Windows does not report it, that one role just keeps
     # showing the default pointer.
     import re as _re
-    referenced = set(_re.findall(r"MacOS27-Native-Square\\([A-Za-z0-9_]+\.[^"]*"[:0] or "", decoded))
+    referenced = set(_re.findall(r"MacOS27-Native-Square\\([A-Za-z0-9_]+\\."
+                                 r"(?:cur|ani))", decoded))
     on_disk = {f for f in os.listdir(os.path.join(ROOT, "cur"))} | \
               {f for f in os.listdir(os.path.join(ROOT, "ani"))}
     ghosts = sorted(referenced - on_disk)
