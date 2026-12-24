@@ -108,6 +108,16 @@ SPLIT = 32
 # 0.9 MB.
 ANI_SIZES = [32, 48, 64]
 
+# The macOS arrow is drawn on a 28x40 pt canvas, 1.25x the 32 pt nominal
+# pointer, while most other pointer art sits on a ~32 pt canvas. Fitting every
+# canvas to the page height (fit_square) therefore shrinks the arrow to
+# 32/40 = 0.8x of its native proportion: at a 64 px page its visible art is
+# 26x38 against the hand's 42x48 and the I-beam's 42x61. ZOOM keeps the
+# arrow's real macOS proportion by rendering its 40 pt canvas at 1.25x the
+# page; the overflow is only the transparent margin under the arrow, so the
+# visible part stays inside the page (about 75% of the height).
+ZOOM = {"Arrow.cur": 40 / 32}
+
 # The pointer roles Windows 11 actually writes. Read back from this machine's
 # own HKCU\Control Panel\Cursors (the Windows Aero scheme) rather than from a
 # web list: it uses SEVENTEEN entries, not the fifteen that circulate online.
@@ -194,7 +204,7 @@ def pack_cur(pages, path):
         f.write(struct.pack("<HHH", 0, 2, n) + b"".join(dirs) + b"".join(datas))
 
 
-def square_page(page, size):
+def square_page(page, size, zoom=1.0):
     """(w,h,hx,hy,img) -> a (size,size) page, artwork centred.
 
     Windows reproduces a page's hotspot verbatim when the page is square and
@@ -207,33 +217,43 @@ def square_page(page, size):
     because it happens to fit -- otherwise a square source (the 32x32 hand) ends
     up 1.5x-upscaled at 48 px with a hotspot computed from a different factor,
     which is how the hand and the no-entry sign came to click off-target.
+
+    zoom > 1 (the arrow, see ZOOM) lets the art box grow past the page; only
+    its transparent bottom margin overflows, so the excess is cropped away and
+    the hotspot keeps using the same transform.
     """
     w0, h0 = page[0], page[1]
     if size % 2:
         size -= 1                       # keep every halving exact
-    nw, nh, ox, oy = fit_square(page, size)
+    nw, nh, ox, oy = fit_square(page, size, zoom)
     im = (page[4] if (nw, nh) == (w0, h0)
           else page[4].resize((nw, nh), Image.LANCZOS))
+    if oy + nh > size or ox + nw > size:
+        # overflow is transparent margin only -- clip it before compositing
+        im = im.crop((0, 0, min(nw, size - ox), min(nh, size - oy)))
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     canvas.alpha_composite(im, (ox, oy))
-    hx, hy = hotspot_in(page, size)
+    hx, hy = hotspot_in(page, size, zoom)
     return (size, size, hx, hy, canvas)
 
 
-def fit_square(art, size):
+def fit_square(art, size, zoom=1.0):
     """Where a source box lands inside a square page: (nw, nh, ox, oy).
 
-    Shared by square_page and ladder so the artwork transform is defined once.
+    Shared by square_page, hotspot_in and ladder so the artwork transform is
+    defined once. zoom > 1 renders the art box larger than the page (the
+    arrow); it is anchored to the top and the overflow falls in its empty
+    bottom margin.
     """
-    s = size / art[1]
+    s = size * zoom / art[1]
     nh = max(1, round(art[1] * s))
     nw = max(1, round(art[0] * s))
     if nw > size:                       # source is wider than it is tall
         nw, nh = size, max(1, round(art[1] * size / art[0]))
-    return nw, nh, (size - nw) // 2, (size - nh) // 2
+    return nw, nh, (size - nw) // 2, max(0, (size - nh) // 2)
 
 
-def hotspot_in(art, size):
+def hotspot_in(art, size, zoom=1.0):
     """Hotspot of `art` once scaled into a square page of side `size`.
 
     The one place the hotspot formula lives. ladder() used to carry a second
@@ -241,13 +261,13 @@ def hotspot_in(art, size):
     IBeam at 24 and 32) because they rounded the intermediate width
     differently.
     """
-    nw, nh, ox, oy = fit_square(art, size)
+    nw, nh, ox, oy = fit_square(art, size, zoom)
     hx = min(size - 1, max(0, ox + round(art[2] * nw / art[0])))
     hy = min(size - 1, max(0, oy + round(art[3] * nh / art[1])))
     return hx, hy
 
 
-def ladder(p1, p2):
+def ladder(p1, p2, zoom=1.0):
     """[(w,h,hx,hy,img)] over SIZES: 1x art below the split, 2x above it.
 
     Artwork: 1x bitmap below the split, 2x above it -- upscaling the 1x bitmap
@@ -273,8 +293,8 @@ def ladder(p1, p2):
     out = []
     for s in SIZES:
         art = p1 if s <= SPLIT else p2
-        w, h, _hx, _hy, img = square_page(art, s)
-        hx, hy = hotspot_in(art, s)
+        w, h, _hx, _hy, img = square_page(art, s, zoom)
+        hx, hy = hotspot_in(art, s, zoom)
         out.append((w, h, hx, hy, img))
     return out
 
@@ -623,7 +643,9 @@ WHAT THIS IS
 
   The bitmap aspect ratio of the macOS artwork is preserved -- the artwork is
   centred inside a square page, not stretched -- so the arrow still looks like
-  the macOS arrow.
+  the macOS arrow. The arrow keeps its native macOS proportion too: its 40 pt
+  canvas is drawn at 1.25x the page height (the extra rows fall in the
+  transparent margin under the arrow, which is why it is not clipped).
 
 
 THE SEVENTEEN SLOTS
@@ -793,7 +815,7 @@ def main():
         else:
             p1 = decode_pages(open(src_path(SRC_1X, fname), "rb").read())[0]
             p2 = decode_pages(open(src_path(SRC_2X, fname), "rb").read())[0]
-            pages = ladder(p1, p2)
+            pages = ladder(p1, p2, ZOOM.get(fname, 1.0))
             pack_cur(pages, os.path.join(cur_dir, slot + ".cur"))
             print(f"  {slot:12s} <- {fname:18s} native {p1[0]}x{p1[1]} "
                   f"hot({p1[2]},{p1[3]}) -> {len(pages)} square sizes "
