@@ -9,6 +9,12 @@ copy /Y "%~dp0cur\*.cur" "%DEST%" >nul
 if errorlevel 1 goto :copyfail
 copy /Y "%~dp0ani\*.ani" "%DEST%" >nul
 if errorlevel 1 goto :copyfail
+rem install.inf names these by bare name and SetupAPI resolves that relative
+rem to the INF's own directory, so keep copies next to it as well.
+copy /Y "%~dp0cur\*.cur" "%~dp0" >nul
+if errorlevel 1 goto :copyfail
+copy /Y "%~dp0ani\*.ani" "%~dp0" >nul
+if errorlevel 1 goto :copyfail
 reg import "%~dp0install_hkcu.reg"
 if errorlevel 1 goto :regfail
 rem Tell the shell to reload the pointer set now (SPI_SETCURSORS).

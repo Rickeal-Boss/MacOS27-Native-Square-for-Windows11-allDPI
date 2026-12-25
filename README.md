@@ -75,7 +75,9 @@ macOS 光标本身不是方的（箭头 28×40，I 形 23×22）。直接搬过�
 
 右键 `install.inf` → 安装。需要管理员权限，文件落到 `%SystemRoot%\Cursors\MacOS27-Native-Square`。
 
-> 包根目录已附带与 `install.inf` 同级的 `.cur` / `.ani` 副本，右键安装即可；请保持解压后的目录结构，不要只移动 `install.inf`。
+> `install.inf` 的 `CopyFiles` 按 INF 自身所在目录解析文件名，所以 `.cur` / `.ani`
+> 必须与 `install.inf` 同级。`install_hkcu.cmd` 会自动把它们挪到位；手工安装的话请先把
+> `cur\` 和 `ani\` 里的文件复制到包根目录。
 
 ### 还原
 
