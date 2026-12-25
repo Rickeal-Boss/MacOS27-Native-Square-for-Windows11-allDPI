@@ -48,6 +48,15 @@ macOS 光标本身不是方的（箭头 28×40，I 形 23×22）。直接搬过�
 所以每个页面都补成正方形，图形居中放置（**不拉伸**，比例保持原样），热点按补边偏移平移。
 补边后的方形页可以精确往返。
 
+## 两个光标单独缩放
+
+大多数光标按画布高度等比放进页面，只有两个例外：
+
+- **正常选择**（以及复用它的 NWPen / UpArrow）放大至 1.25×。原因是，它的 macOS 画布是 28×40 pt，
+  比其他光标大约四分之一，显得偏小。
+- **忙（等待）**缩小至 0.75×。原因是，它是 48×48 的正方形画布，会在 64 px 页上直接占满空间
+  ，显得偏大。
+
 ---
 
 ## 安装
@@ -184,6 +193,14 @@ carries a full ladder of square pages (24/32/48/64/96/128/192/256) so Windows
 
 Pages are square because a non-square page is resampled **and its hotspot is
 moved** — measured: a 24×32 page declaring (8,16) loads back as (11,16).
+
+Two cursors are scaled on their own, for two reasons:
+
+- **Arrow** (Normal Select, plus NWPen / UpArrow which reuse it) is enlarged to
+  1.25×. Its macOS canvas is 28×40 pt, about a quarter larger than the others,
+  so it looked too small.
+- **Wait** (Busy) is shrunk to 0.75×. Its canvas is 48×48 square, so it filled
+  the whole page on a 64 px page and looked too large.
 
 Install: unzip, run `out_native/MacOS27-Native-Square/install_hkcu.cmd`
 (no admin, no sign-out). `restore.cmd` puts the defaults back.
