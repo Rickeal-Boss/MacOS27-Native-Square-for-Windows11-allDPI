@@ -49,10 +49,8 @@ INSTALL
     Right-click install.inf > Install. Needs administrator rights; files go to
     %SystemRoot%\Cursors\MacOS27-Native-Square.
 
-    An INF resolves the names in CopyFiles relative to its own folder, so the
-    .cur and .ani files need to sit next to install.inf. install_hkcu.cmd does
-    that automatically; if you install by hand, copy them out of cur\ and ani\
-    into the package root first.
+    The package root ships a flat copy of every .cur and .ani next to
+    install.inf, which is what CopyFiles reads; keep the unpacked layout.
 
   To go back to the Windows defaults, run restore.cmd. It clears the keys and
   reloads, so no sign-out is needed either.
@@ -85,7 +83,7 @@ CONTENTS
   ani\   AppStarting (15 frames) and Wait (24 frames), Apple's own cadence,
          3 square pages per frame (32/48/64)
   install_hkcu.cmd / .reg   no-admin install
-  refresh.vbs                tells the shell to reload the pointer set
+  refresh.ps1                tells the shell to reload the pointer set
   install.inf               system-wide install
   restore.cmd               back to Windows defaults
 

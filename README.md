@@ -75,9 +75,7 @@ macOS 光标本身不是方的（箭头 28×40，I 形 23×22）。直接搬过�
 
 右键 `install.inf` → 安装。需要管理员权限，文件落到 `%SystemRoot%\Cursors\MacOS27-Native-Square`。
 
-> `install.inf` 的 `CopyFiles` 按 INF 自身所在目录解析文件名，所以 `.cur` / `.ani`
-> 必须与 `install.inf` 同级。`install_hkcu.cmd` 会自动把它们挪到位；手工安装的话请先把
-> `cur\` 和 `ani\` 里的文件复制到包根目录。
+> 包根目录已附带与 `install.inf` 同级的 `.cur` / `.ani` 副本，右键安装即可；请保持解压后的目录结构，不要只移动 `install.inf`。
 
 ### 还原
 
@@ -100,6 +98,8 @@ Windows 11 用十七个指针角色，比大多数光标包填的多两个。这
 - **Person / Pin** 没有 macOS 对应物 → 用 dump `extras/` 里的四向移动箭头。
 - **NWPen / UpArrow** 复用箭头，macOS 本身不提供这两种光标。
 - **Help** 用 `extras/` 里带框的问号，而不是无框那个：Windows 在「选择帮助主题」时显示它，带框更易读。
+- **SizeNWSE / SizeNESW** 与 macOS 原图交叉映射：原图 `SizeNWSE.cur` 画的是 `/` 方向，
+  `SizeNESW.cur` 画的是 `\` 方向，与 Windows 角色命名相反，直接同名打包会方向互换。
 
 ---
 
@@ -110,7 +110,7 @@ out_native/MacOS27-Native-Square/   ← 这就是可安装的包
   cur/     15 个静态光标，各 8 页（24…256），32-bit ARGB
   ani/     AppStarting（15 帧）与 Wait（24 帧），Apple 原始节奏，每帧 3 个方形页（32/48/64）
   install_hkcu.cmd / .reg   免管理员安装
-  refresh.vbs               通知外壳重载指针
+  refresh.ps1               通知外壳重载指针
   install.inf               全系统安装
   restore.cmd               还原 Windows 默认
 source/
@@ -201,6 +201,10 @@ Two cursors are scaled on their own, for two reasons:
   so it looked too small.
 - **Wait** (Busy) is shrunk to 0.75×. Its canvas is 48×48 square, so it filled
   the whole page on a 64 px page and looked too large.
+
+Two diagonal resize cursors are cross-assigned: the dump's `SizeNWSE.cur` draws
+`/` (NE-SW) and `SizeNESW.cur` draws `\` (NW-SE), the reverse of the Windows
+role names, so they are swapped when packaged.
 
 Install: unzip, run `out_native/MacOS27-Native-Square/install_hkcu.cmd`
 (no admin, no sign-out). `restore.cmd` puts the defaults back.

@@ -513,20 +513,14 @@ def write_hkcu(root, tag):
     # SPI_SETCURSORS. Writing the keys is not enough -- the shell keeps the
     # cursor set cached and only reloads when told to, so every documented
     # recipe calls SystemParametersInfo(SPI_SETCURSORS) after importing.
-    # Measured here: fWinIni=0 returns TRUE, fWinIni=3 (UPDATEINIFILE|
-    # SENDCHANGE) returns FALSE, so the in-memory refresh is the one that works.
     #
-    # refresh.vbs uses VBScript's Declare, which needs no compiler and is not
-    # blocked the way Add-Type / rundll32 are by common security policies. If
-    # it is blocked too, the scheme is still registered: applying it from the
-    # Pointers panel is the documented fallback and works regardless.
-    refresh = ('cscript //nologo "%~dp0refresh.vbs" >nul 2>&1\n'
-               'if errorlevel 1 (\n'
-               '  echo   Note: automatic refresh was blocked. Apply the scheme\n'
-               f'  echo   in Settings ^> Mouse ^> Additional mouse options\n'
-               f'  echo   ^> Pointers, choose "{SCHEME}", then Apply.\n'
-               ')')
-    cmd = f'''@echo off
+    # The refresher is a small PowerShell script. VBScript has no Declare
+    # statement, so the old refresh.vbs could not even parse (every run exited
+    # with a syntax error and the pointer was never reloaded). PowerShell ships
+    # with Windows and Add-Type compiles the single P/Invoke needed. If it is
+    # blocked, the scheme is still registered: applying it from the Pointers
+    # panel is the documented fallback and works regardless.
+    cmd = f"""@echo off
 setlocal enabledelayedexpansion
 set "DEST=%LOCALAPPDATA%\\Microsoft\\Windows\\Cursors\\MacOS27-Native-{tag}"
 if not exist "%DEST%" mkdir "%DEST%"
@@ -537,19 +531,13 @@ copy /Y "%~dp0cur\\*.cur" "%DEST%" >nul
 if errorlevel 1 goto :copyfail
 copy /Y "%~dp0ani\\*.ani" "%DEST%" >nul
 if errorlevel 1 goto :copyfail
-rem install.inf names these by bare name and SetupAPI resolves that relative
-rem to the INF's own directory, so keep copies next to it as well.
-copy /Y "%~dp0cur\\*.cur" "%~dp0" >nul
-if errorlevel 1 goto :copyfail
-copy /Y "%~dp0ani\\*.ani" "%~dp0" >nul
-if errorlevel 1 goto :copyfail
 reg import "%~dp0install_hkcu.reg"
 if errorlevel 1 goto :regfail
 rem Tell the shell to reload the pointer set now (SPI_SETCURSORS).
-{refresh}
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0refresh.ps1"
+if errorlevel 1 goto :noflush
 echo.
 echo   Installed. No administrator rights needed.
-if errorlevel 1 goto :noflush
 goto :done
 
 :copyfail
@@ -568,49 +556,45 @@ goto :done
 :noflush
 echo.
 echo   Installed, but the pointer was not reloaded (a security policy may be
-echo   blocking cscript). The scheme is registered: apply it from
+echo   blocking PowerShell). The scheme is registered: apply it from
 echo   Settings ^> Bluetooth ^& devices ^> Mouse ^> Additional mouse options
 echo   ^> Pointers, choose "{SCHEME}", then Apply.
 
 :done
 echo.
 endlocal
-'''
+"""
     with open(os.path.join(root, "install_hkcu.cmd"), "w",
               newline="\r\n") as f:
         f.write(cmd)
 
-    # The refresher itself. cscript ships with Windows, so this needs nothing
-    # installed and nothing compiled.
-    vbs = '''Option Explicit
-' Reload the pointer set after the registry was written.
-' Writing HKCU\\Control Panel\\Cursors alone does not take effect: the shell
-' caches the cursor set, and SystemParametersInfo(SPI_SETCURSORS) is what
-' makes it re-read. fWinIni must be 0 -- UPDATEINIFILE|SENDCHANGE returns
-' FALSE here; the in-memory refresh is the one that works.
-'
-' pvParam is declared As Any and passed Nothing. Passing a literal 0 works on
-' most builds but can trip a Variant type mismatch on others; Nothing is the
-' documented way to pass a null pointer here.
-Declare Function SystemParametersInfo Lib "user32" Alias "SystemParametersInfoA" _
-  (ByVal uiAction As Long, ByVal uiParam As Long, ByVal pvParam As Any, _
-   ByVal fWinIni As Long) As Long
-
-Const SPI_SETCURSORS = &H57
-
-If SystemParametersInfo(SPI_SETCURSORS, 0, Nothing, 0) = 0 Then
-  WScript.Quit 1
-End If
-WScript.Quit 0
-'''
-    with open(os.path.join(root, "refresh.vbs"), "w", newline="\r\n") as f:
-        f.write(vbs)
+    ps1 = r"""# Reload the pointer set after the registry was written.
+# Writing HKCU\Control Panel\Cursors alone does not take effect: the shell
+# caches the cursor set, and SystemParametersInfo(SPI_SETCURSORS) is what
+# makes it re-read. fWinIni must be 0.
+# (VBScript has no Declare statement, so the old refresh.vbs could never run.)
+$src = @"
+using System;
+using System.Runtime.InteropServices;
+public static class NativeCursors {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+}
+"@
+try {
+    if (-not ("NativeCursors" -as [type])) { Add-Type -TypeDefinition $src }
+    if (-not [NativeCursors]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0)) { exit 1 }
+} catch { exit 2 }
+exit 0
+"""
+    with open(os.path.join(root, "refresh.ps1"), "w", newline="\r\n") as f:
+        f.write(ps1)
 
     roles = " ".join(f'"{s}"' for s, _, _ in SLOTS)
     # Also drop the two values write_hkcu() writes itself (Scheme Source and the
     # default value holding the scheme name) and the files it wrote. Leaving
     # them behind means "Cleared" is not actually true.
-    restore = f'''@echo off
+    restore = f"""@echo off
 setlocal
 for %%R in ({roles}) do (
   reg delete "HKCU\\Control Panel\\Cursors" /v %%R /f >nul 2>&1
@@ -621,7 +605,7 @@ reg delete "HKCU\\Control Panel\\Cursors\\Schemes" /v "{SCHEME}" /f >nul 2>&1
 if exist "%LOCALAPPDATA%\\Microsoft\\Windows\\Cursors\\MacOS27-Native-{tag}" (
   rd /S /Q "%LOCALAPPDATA%\\Microsoft\\Windows\\Cursors\\MacOS27-Native-{tag}"
 )
-cscript //nologo "%~dp0refresh.vbs" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0refresh.ps1"
 if errorlevel 1 goto :noflush
 echo.
 echo   Cleared, and the shell was told to reload. Windows falls back to the
@@ -630,7 +614,7 @@ echo.
 goto :done
 :noflush
 echo.
-echo   Cleared, but the pointer was not reloaded (cscript may be blocked).
+echo   Cleared, but the pointer was not reloaded.
 echo   Sign out and back in, or re-apply in the Pointers panel.
 :done
 echo.
@@ -638,10 +622,9 @@ echo   Note: this deletes the scheme, it does not back it up. If another
 echo   pointer scheme was active before, reinstall that one afterwards.
 echo.
 endlocal
-'''
+"""
     with open(os.path.join(root, "restore.cmd"), "w", newline="\r\n") as f:
         f.write(restore)
-
 
 README = """MacOS 27 (Apple Native) cursor scheme for Windows 11
 =======================================================
@@ -728,7 +711,7 @@ CONTENTS
   ani\\   AppStarting (%d frames) and Wait (%d frames), Apple's own cadence,
          %d square pages per frame (%s)
   install_hkcu.cmd / .reg   no-admin install
-  refresh.vbs                tells the shell to reload the pointer set
+  refresh.ps1                tells the shell to reload the pointer set
   install.inf               system-wide install
   restore.cmd               back to Windows defaults
 

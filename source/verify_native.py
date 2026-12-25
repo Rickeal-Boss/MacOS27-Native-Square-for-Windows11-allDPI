@@ -414,7 +414,7 @@ def run(cur_dir, ani_dir):
 
     print("\n=== 7. installers ===")
     for f in ("install.inf", "install_hkcu.cmd", "install_hkcu.reg",
-              "restore.cmd", "refresh.vbs", "README.txt"):
+              "restore.cmd", "refresh.ps1", "README.txt"):
         if not os.path.exists(os.path.join(ROOT, f)):
             fail(f"{f} missing")
         else:
@@ -423,19 +423,19 @@ def run(cur_dir, ani_dir):
     # refresh.vbs is what makes the change take effect without a sign-out, so
     # it has to actually be there and declare the right call. Writing the
     # registry alone does nothing (the shell caches the cursor set).
-    vbs = open(os.path.join(ROOT, "refresh.vbs")).read()
-    if "SystemParametersInfo" not in vbs or "&H57" not in vbs:
+    vbs = open(os.path.join(ROOT, "refresh.ps1")).read()
+    if "SystemParametersInfo" not in vbs or "0x57" not in vbs:
         fail("refresh.vbs does not call SystemParametersInfo(SPI_SETCURSORS)")
     else:
-        ok("refresh.vbs calls SPI_SETCURSORS (&H57)")
+        ok("refresh.vbs calls SPI_SETCURSORS (0x57)")
     # fWinIni must be 0: UPDATEINIFILE|SENDCHANGE returns FALSE for this call,
     # so the in-memory refresh is the one that works.
-    if re.search(r"SystemParametersInfo\([^)]*,\s*0\)\s*=\s*0", vbs):
+    if "0x57, 0, [IntPtr]::Zero, 0" in vbs:
         ok("refresh.vbs uses fWinIni=0 (the in-memory refresh that works)")
     else:
         WARN.append("refresh.vbs: check fWinIni is the last 0 in the call")
     cmd = open(os.path.join(ROOT, "install_hkcu.cmd")).read()
-    if "refresh.vbs" in cmd:
+    if "refresh.ps1" in cmd:
         ok("install_hkcu.cmd reloads the pointer set after importing")
     else:
         fail("install_hkcu.cmd never calls SPI_SETCURSORS; the pointer will "
@@ -644,7 +644,7 @@ def run(cur_dir, ani_dir):
 
     # "the cursor did not change until sign-out": without SPI_SETCURSORS the
     # shell keeps the cursor set it cached at logon.
-    if "refresh.vbs" in open(os.path.join(ROOT, "install_hkcu.cmd")).read():
+    if "refresh.ps1" in open(os.path.join(ROOT, "install_hkcu.cmd")).read():
         ok("installer asks the shell to reload the pointer set")
     else:
         fail("installer never reloads the pointer set")
