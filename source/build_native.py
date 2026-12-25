@@ -116,7 +116,15 @@ ANI_SIZES = [32, 48, 64]
 # arrow's real macOS proportion by rendering its 40 pt canvas at 1.25x the
 # page; the overflow is only the transparent margin under the arrow, so the
 # visible part stays inside the page (about 75% of the height).
-ZOOM = {"Arrow.cur": 40 / 32}
+ZOOM = {"Arrow.cur": 40 / 32,
+        # Wait (rainbow beachball) is the opposite case: its Apple art is a
+        # square 48x48 canvas, so fitting it to the page made the solid disc
+        # fill the whole page (64x64 at a 64 px page, against 48 px visible
+        # height for Arrow / Hand and 61 px for AppStarting) -- it read as
+        # roughly 1.5x every other cursor. 0.75 draws it at 48 of 64 px
+        # (24 of 32, 36 of 48), the same visible height as the arrow and the
+        # hand, still centred and with the hotspot scaled to match.
+        "Wait.ani": 0.75}
 
 # The pointer roles Windows 11 actually writes. Read back from this machine's
 # own HKCU\Control Panel\Cursors (the Windows Aero scheme) rather than from a
@@ -352,7 +360,7 @@ def write_ani(anih, rate, frames, path):
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
 
 
-def build_ani(src, dst):
+def build_ani(src, dst, zoom=1.0):
     """Native frames -> same cadence, square pages across the whole ladder.
 
     The Apple dump carries a single page per frame (Wait 48x48, AppStarting
@@ -361,6 +369,9 @@ def build_ani(src, dst):
     transform the static cursors use, so the animation stays crisp at every
     size the Pointers panel offers. anih cx/cy are updated to the nominal page
     size so the header does not contradict the pages it describes.
+
+    zoom is the frame counterpart of ladder()'s zoom, read from the same ZOOM
+    table: Wait.ani shrinks its art box to 0.75 of the page.
     """
     anih, rate, frames = read_ani(src)
     if not frames:
@@ -368,7 +379,7 @@ def build_ani(src, dst):
     out = []
     for pages in frames:
         big = max(pages, key=lambda p: p[0] * p[1])   # the only page there is
-        out.append([square_page(big, s) for s in ANI_SIZES])
+        out.append([square_page(big, s, zoom) for s in ANI_SIZES])
     hdr = list(anih)
     hdr[3] = hdr[4] = ANI_SIZES[0]                    # cx / cy nominal
     write_ani(hdr, rate, out, dst)
@@ -808,7 +819,8 @@ def main():
             continue
         if kind == "ani":
             r = build_ani(src_path(SRC_2X, fname),
-                          os.path.join(ani_dir, fname))
+                          os.path.join(ani_dir, fname),
+                          ZOOM.get(fname, 1.0))
             print(f"  {slot:12s} <- {fname:18s} {r[0]} frames, "
                   f"pages {r[1]} (square)")
             seen[fname] = os.path.join(ani_dir, fname)
