@@ -144,8 +144,12 @@ SLOTS = [
     ("No",          "No.cur",          "cur"),
     ("SizeNS",      "SizeNS.cur",      "cur"),
     ("SizeWE",      "SizeWE.cur",      "cur"),
-    ("SizeNWSE",    "SizeNWSE.cur",    "cur"),
-    ("SizeNESW",    "SizeNESW.cur",    "cur"),
+    # macOS ships these two with the art named for the opposite axis: the
+    # dump's SizeNWSE.cur is the "/" (NE-SW) arrow and SizeNESW.cur is
+    # the "\" (NW-SE) arrow, the reverse of the Windows role names.
+    # Cross-assign so the Windows roles point the right way.
+    ("SizeNWSE",    "SizeNESW.cur",    "cur"),
+    ("SizeNESW",    "SizeNWSE.cur",    "cur"),
     ("SizeAll",     "SizeAll.cur",     "cur"),
     ("UpArrow",     "Arrow.cur",       "cur"),
     ("Hand",        "Hand.cur",        "cur"),
