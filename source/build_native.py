@@ -108,6 +108,24 @@ SPLIT = 32
 # 0.9 MB.
 ANI_SIZES = [32, 48, 64]
 
+# The macOS arrow is drawn on a 28x40 pt canvas, 1.25x the 32 pt nominal
+# pointer, while most other pointer art sits on a ~32 pt canvas. Fitting every
+# canvas to the page height (fit_square) therefore shrinks the arrow to
+# 32/40 = 0.8x of its native proportion: at a 64 px page its visible art is
+# 26x38 against the hand's 42x48 and the I-beam's 42x61. ZOOM keeps the
+# arrow's real macOS proportion by rendering its 40 pt canvas at 1.25x the
+# page; the overflow is only the transparent margin under the arrow, so the
+# visible part stays inside the page (about 75% of the height).
+ZOOM = {"Arrow.cur": 40 / 32,
+        # Wait (rainbow beachball) is the opposite case: its Apple art is a
+        # square 48x48 canvas, so fitting it to the page made the solid disc
+        # fill the whole page (64x64 at a 64 px page, against 48 px visible
+        # height for Arrow / Hand and 61 px for AppStarting) -- it read as
+        # roughly 1.5x every other cursor. 0.75 draws it at 48 of 64 px
+        # (24 of 32, 36 of 48), the same visible height as the arrow and the
+        # hand, still centred and with the hotspot scaled to match.
+        "Wait.ani": 0.75}
+
 # The pointer roles Windows 11 actually writes. Read back from this machine's
 # own HKCU\Control Panel\Cursors (the Windows Aero scheme) rather than from a
 # web list: it uses SEVENTEEN entries, not the fifteen that circulate online.
@@ -126,8 +144,12 @@ SLOTS = [
     ("No",          "No.cur",          "cur"),
     ("SizeNS",      "SizeNS.cur",      "cur"),
     ("SizeWE",      "SizeWE.cur",      "cur"),
-    ("SizeNWSE",    "SizeNWSE.cur",    "cur"),
-    ("SizeNESW",    "SizeNESW.cur",    "cur"),
+    # macOS ships these two with the art named for the opposite axis: the
+    # dump's SizeNWSE.cur is the "/" (NE-SW) arrow and SizeNESW.cur is
+    # the "\" (NW-SE) arrow, the reverse of the Windows role names.
+    # Cross-assign so the Windows roles point the right way.
+    ("SizeNWSE",    "SizeNESW.cur",    "cur"),
+    ("SizeNESW",    "SizeNWSE.cur",    "cur"),
     ("SizeAll",     "SizeAll.cur",     "cur"),
     ("UpArrow",     "Arrow.cur",       "cur"),
     ("Hand",        "Hand.cur",        "cur"),
@@ -194,7 +216,7 @@ def pack_cur(pages, path):
         f.write(struct.pack("<HHH", 0, 2, n) + b"".join(dirs) + b"".join(datas))
 
 
-def square_page(page, size):
+def square_page(page, size, zoom=1.0):
     """(w,h,hx,hy,img) -> a (size,size) page, artwork centred.
 
     Windows reproduces a page's hotspot verbatim when the page is square and
@@ -207,33 +229,43 @@ def square_page(page, size):
     because it happens to fit -- otherwise a square source (the 32x32 hand) ends
     up 1.5x-upscaled at 48 px with a hotspot computed from a different factor,
     which is how the hand and the no-entry sign came to click off-target.
+
+    zoom > 1 (the arrow, see ZOOM) lets the art box grow past the page; only
+    its transparent bottom margin overflows, so the excess is cropped away and
+    the hotspot keeps using the same transform.
     """
     w0, h0 = page[0], page[1]
     if size % 2:
         size -= 1                       # keep every halving exact
-    nw, nh, ox, oy = fit_square(page, size)
+    nw, nh, ox, oy = fit_square(page, size, zoom)
     im = (page[4] if (nw, nh) == (w0, h0)
           else page[4].resize((nw, nh), Image.LANCZOS))
+    if oy + nh > size or ox + nw > size:
+        # overflow is transparent margin only -- clip it before compositing
+        im = im.crop((0, 0, min(nw, size - ox), min(nh, size - oy)))
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     canvas.alpha_composite(im, (ox, oy))
-    hx, hy = hotspot_in(page, size)
+    hx, hy = hotspot_in(page, size, zoom)
     return (size, size, hx, hy, canvas)
 
 
-def fit_square(art, size):
+def fit_square(art, size, zoom=1.0):
     """Where a source box lands inside a square page: (nw, nh, ox, oy).
 
-    Shared by square_page and ladder so the artwork transform is defined once.
+    Shared by square_page, hotspot_in and ladder so the artwork transform is
+    defined once. zoom > 1 renders the art box larger than the page (the
+    arrow); it is anchored to the top and the overflow falls in its empty
+    bottom margin.
     """
-    s = size / art[1]
+    s = size * zoom / art[1]
     nh = max(1, round(art[1] * s))
     nw = max(1, round(art[0] * s))
     if nw > size:                       # source is wider than it is tall
         nw, nh = size, max(1, round(art[1] * size / art[0]))
-    return nw, nh, (size - nw) // 2, (size - nh) // 2
+    return nw, nh, (size - nw) // 2, max(0, (size - nh) // 2)
 
 
-def hotspot_in(art, size):
+def hotspot_in(art, size, zoom=1.0):
     """Hotspot of `art` once scaled into a square page of side `size`.
 
     The one place the hotspot formula lives. ladder() used to carry a second
@@ -241,13 +273,13 @@ def hotspot_in(art, size):
     IBeam at 24 and 32) because they rounded the intermediate width
     differently.
     """
-    nw, nh, ox, oy = fit_square(art, size)
+    nw, nh, ox, oy = fit_square(art, size, zoom)
     hx = min(size - 1, max(0, ox + round(art[2] * nw / art[0])))
     hy = min(size - 1, max(0, oy + round(art[3] * nh / art[1])))
     return hx, hy
 
 
-def ladder(p1, p2):
+def ladder(p1, p2, zoom=1.0):
     """[(w,h,hx,hy,img)] over SIZES: 1x art below the split, 2x above it.
 
     Artwork: 1x bitmap below the split, 2x above it -- upscaling the 1x bitmap
@@ -273,8 +305,8 @@ def ladder(p1, p2):
     out = []
     for s in SIZES:
         art = p1 if s <= SPLIT else p2
-        w, h, _hx, _hy, img = square_page(art, s)
-        hx, hy = hotspot_in(art, s)
+        w, h, _hx, _hy, img = square_page(art, s, zoom)
+        hx, hy = hotspot_in(art, s, zoom)
         out.append((w, h, hx, hy, img))
     return out
 
@@ -332,7 +364,7 @@ def write_ani(anih, rate, frames, path):
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
 
 
-def build_ani(src, dst):
+def build_ani(src, dst, zoom=1.0):
     """Native frames -> same cadence, square pages across the whole ladder.
 
     The Apple dump carries a single page per frame (Wait 48x48, AppStarting
@@ -341,6 +373,9 @@ def build_ani(src, dst):
     transform the static cursors use, so the animation stays crisp at every
     size the Pointers panel offers. anih cx/cy are updated to the nominal page
     size so the header does not contradict the pages it describes.
+
+    zoom is the frame counterpart of ladder()'s zoom, read from the same ZOOM
+    table: Wait.ani shrinks its art box to 0.75 of the page.
     """
     anih, rate, frames = read_ani(src)
     if not frames:
@@ -348,7 +383,7 @@ def build_ani(src, dst):
     out = []
     for pages in frames:
         big = max(pages, key=lambda p: p[0] * p[1])   # the only page there is
-        out.append([square_page(big, s) for s in ANI_SIZES])
+        out.append([square_page(big, s, zoom) for s in ANI_SIZES])
     hdr = list(anih)
     hdr[3] = hdr[4] = ANI_SIZES[0]                    # cx / cy nominal
     write_ani(hdr, rate, out, dst)
@@ -478,20 +513,14 @@ def write_hkcu(root, tag):
     # SPI_SETCURSORS. Writing the keys is not enough -- the shell keeps the
     # cursor set cached and only reloads when told to, so every documented
     # recipe calls SystemParametersInfo(SPI_SETCURSORS) after importing.
-    # Measured here: fWinIni=0 returns TRUE, fWinIni=3 (UPDATEINIFILE|
-    # SENDCHANGE) returns FALSE, so the in-memory refresh is the one that works.
     #
-    # refresh.vbs uses VBScript's Declare, which needs no compiler and is not
-    # blocked the way Add-Type / rundll32 are by common security policies. If
-    # it is blocked too, the scheme is still registered: applying it from the
-    # Pointers panel is the documented fallback and works regardless.
-    refresh = ('cscript //nologo "%~dp0refresh.vbs" >nul 2>&1\n'
-               'if errorlevel 1 (\n'
-               '  echo   Note: automatic refresh was blocked. Apply the scheme\n'
-               f'  echo   in Settings ^> Mouse ^> Additional mouse options\n'
-               f'  echo   ^> Pointers, choose "{SCHEME}", then Apply.\n'
-               ')')
-    cmd = f'''@echo off
+    # The refresher is a small PowerShell script. VBScript has no Declare
+    # statement, so the old refresh.vbs could not even parse (every run exited
+    # with a syntax error and the pointer was never reloaded). PowerShell ships
+    # with Windows and Add-Type compiles the single P/Invoke needed. If it is
+    # blocked, the scheme is still registered: applying it from the Pointers
+    # panel is the documented fallback and works regardless.
+    cmd = f"""@echo off
 setlocal enabledelayedexpansion
 set "DEST=%LOCALAPPDATA%\\Microsoft\\Windows\\Cursors\\MacOS27-Native-{tag}"
 if not exist "%DEST%" mkdir "%DEST%"
@@ -511,10 +540,10 @@ if errorlevel 1 goto :copyfail
 reg import "%~dp0install_hkcu.reg"
 if errorlevel 1 goto :regfail
 rem Tell the shell to reload the pointer set now (SPI_SETCURSORS).
-{refresh}
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0refresh.ps1"
+if errorlevel 1 goto :noflush
 echo.
 echo   Installed. No administrator rights needed.
-if errorlevel 1 goto :noflush
 goto :done
 
 :copyfail
@@ -533,49 +562,45 @@ goto :done
 :noflush
 echo.
 echo   Installed, but the pointer was not reloaded (a security policy may be
-echo   blocking cscript). The scheme is registered: apply it from
+echo   blocking PowerShell). The scheme is registered: apply it from
 echo   Settings ^> Bluetooth ^& devices ^> Mouse ^> Additional mouse options
 echo   ^> Pointers, choose "{SCHEME}", then Apply.
 
 :done
 echo.
 endlocal
-'''
+"""
     with open(os.path.join(root, "install_hkcu.cmd"), "w",
               newline="\r\n") as f:
         f.write(cmd)
 
-    # The refresher itself. cscript ships with Windows, so this needs nothing
-    # installed and nothing compiled.
-    vbs = '''Option Explicit
-' Reload the pointer set after the registry was written.
-' Writing HKCU\\Control Panel\\Cursors alone does not take effect: the shell
-' caches the cursor set, and SystemParametersInfo(SPI_SETCURSORS) is what
-' makes it re-read. fWinIni must be 0 -- UPDATEINIFILE|SENDCHANGE returns
-' FALSE here; the in-memory refresh is the one that works.
-'
-' pvParam is declared As Any and passed Nothing. Passing a literal 0 works on
-' most builds but can trip a Variant type mismatch on others; Nothing is the
-' documented way to pass a null pointer here.
-Declare Function SystemParametersInfo Lib "user32" Alias "SystemParametersInfoA" _
-  (ByVal uiAction As Long, ByVal uiParam As Long, ByVal pvParam As Any, _
-   ByVal fWinIni As Long) As Long
-
-Const SPI_SETCURSORS = &H57
-
-If SystemParametersInfo(SPI_SETCURSORS, 0, Nothing, 0) = 0 Then
-  WScript.Quit 1
-End If
-WScript.Quit 0
-'''
-    with open(os.path.join(root, "refresh.vbs"), "w", newline="\r\n") as f:
-        f.write(vbs)
+    ps1 = r"""# Reload the pointer set after the registry was written.
+# Writing HKCU\Control Panel\Cursors alone does not take effect: the shell
+# caches the cursor set, and SystemParametersInfo(SPI_SETCURSORS) is what
+# makes it re-read. fWinIni must be 0.
+# (VBScript has no Declare statement, so the old refresh.vbs could never run.)
+$src = @"
+using System;
+using System.Runtime.InteropServices;
+public static class NativeCursors {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+}
+"@
+try {
+    if (-not ("NativeCursors" -as [type])) { Add-Type -TypeDefinition $src }
+    if (-not [NativeCursors]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0)) { exit 1 }
+} catch { exit 2 }
+exit 0
+"""
+    with open(os.path.join(root, "refresh.ps1"), "w", newline="\r\n") as f:
+        f.write(ps1)
 
     roles = " ".join(f'"{s}"' for s, _, _ in SLOTS)
     # Also drop the two values write_hkcu() writes itself (Scheme Source and the
     # default value holding the scheme name) and the files it wrote. Leaving
     # them behind means "Cleared" is not actually true.
-    restore = f'''@echo off
+    restore = f"""@echo off
 setlocal
 for %%R in ({roles}) do (
   reg delete "HKCU\\Control Panel\\Cursors" /v %%R /f >nul 2>&1
@@ -586,7 +611,7 @@ reg delete "HKCU\\Control Panel\\Cursors\\Schemes" /v "{SCHEME}" /f >nul 2>&1
 if exist "%LOCALAPPDATA%\\Microsoft\\Windows\\Cursors\\MacOS27-Native-{tag}" (
   rd /S /Q "%LOCALAPPDATA%\\Microsoft\\Windows\\Cursors\\MacOS27-Native-{tag}"
 )
-cscript //nologo "%~dp0refresh.vbs" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0refresh.ps1"
 if errorlevel 1 goto :noflush
 echo.
 echo   Cleared, and the shell was told to reload. Windows falls back to the
@@ -595,7 +620,7 @@ echo.
 goto :done
 :noflush
 echo.
-echo   Cleared, but the pointer was not reloaded (cscript may be blocked).
+echo   Cleared, but the pointer was not reloaded.
 echo   Sign out and back in, or re-apply in the Pointers panel.
 :done
 echo.
@@ -603,10 +628,9 @@ echo   Note: this deletes the scheme, it does not back it up. If another
 echo   pointer scheme was active before, reinstall that one afterwards.
 echo.
 endlocal
-'''
+"""
     with open(os.path.join(root, "restore.cmd"), "w", newline="\r\n") as f:
         f.write(restore)
-
 
 README = """MacOS 27 (Apple Native) cursor scheme for Windows 11
 =======================================================
@@ -623,7 +647,9 @@ WHAT THIS IS
 
   The bitmap aspect ratio of the macOS artwork is preserved -- the artwork is
   centred inside a square page, not stretched -- so the arrow still looks like
-  the macOS arrow.
+  the macOS arrow. The arrow keeps its native macOS proportion too: its 40 pt
+  canvas is drawn at 1.25x the page height (the extra rows fall in the
+  transparent margin under the arrow, which is why it is not clipped).
 
 
 THE SEVENTEEN SLOTS
@@ -652,8 +678,9 @@ INSTALL
        Pointers, choose "%s", Apply.
 
   System-wide
-    Right-click install.inf > Install. Needs administrator rights; files go to
-    %%SystemRoot%%\\Cursors\\MacOS27-Native-%s.
+    Run the admin-free install above first: install_hkcu.cmd copies cur\\ and
+    ani\\ next to install.inf. Then right-click install.inf > Install. Needs
+    administrator rights; files go to %%SystemRoot%%\\Cursors\\MacOS27-Native-%s.
 
     An INF resolves the names in CopyFiles relative to its own folder, so the
     .cur and .ani files need to sit next to install.inf. install_hkcu.cmd does
@@ -691,7 +718,7 @@ CONTENTS
   ani\\   AppStarting (%d frames) and Wait (%d frames), Apple's own cadence,
          %d square pages per frame (%s)
   install_hkcu.cmd / .reg   no-admin install
-  refresh.vbs                tells the shell to reload the pointer set
+  refresh.ps1                tells the shell to reload the pointer set
   install.inf               system-wide install
   restore.cmd               back to Windows defaults
 
@@ -786,14 +813,15 @@ def main():
             continue
         if kind == "ani":
             r = build_ani(src_path(SRC_2X, fname),
-                          os.path.join(ani_dir, fname))
+                          os.path.join(ani_dir, fname),
+                          ZOOM.get(fname, 1.0))
             print(f"  {slot:12s} <- {fname:18s} {r[0]} frames, "
                   f"pages {r[1]} (square)")
             seen[fname] = os.path.join(ani_dir, fname)
         else:
             p1 = decode_pages(open(src_path(SRC_1X, fname), "rb").read())[0]
             p2 = decode_pages(open(src_path(SRC_2X, fname), "rb").read())[0]
-            pages = ladder(p1, p2)
+            pages = ladder(p1, p2, ZOOM.get(fname, 1.0))
             pack_cur(pages, os.path.join(cur_dir, slot + ".cur"))
             print(f"  {slot:12s} <- {fname:18s} native {p1[0]}x{p1[1]} "
                   f"hot({p1[2]},{p1[3]}) -> {len(pages)} square sizes "

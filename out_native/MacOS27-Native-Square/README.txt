@@ -46,8 +46,9 @@ INSTALL
        Pointers, choose "MacOS 27 (Apple Native, square multi-size)", Apply.
 
   System-wide
-    Right-click install.inf > Install. Needs administrator rights; files go to
-    %SystemRoot%\Cursors\MacOS27-Native-Square.
+    Run the admin-free install above first: install_hkcu.cmd copies cur\ and
+    ani\ next to install.inf. Then right-click install.inf > Install. Needs
+    administrator rights; files go to %SystemRoot%\Cursors\MacOS27-Native-Square.
 
     An INF resolves the names in CopyFiles relative to its own folder, so the
     .cur and .ani files need to sit next to install.inf. install_hkcu.cmd does
@@ -85,7 +86,7 @@ CONTENTS
   ani\   AppStarting (15 frames) and Wait (24 frames), Apple's own cadence,
          3 square pages per frame (32/48/64)
   install_hkcu.cmd / .reg   no-admin install
-  refresh.vbs                tells the shell to reload the pointer set
+  refresh.ps1                tells the shell to reload the pointer set
   install.inf               system-wide install
   restore.cmd               back to Windows defaults
 

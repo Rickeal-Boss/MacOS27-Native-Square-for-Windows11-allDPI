@@ -34,7 +34,8 @@ except ImportError:                             # pragma: no cover
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     os.pardir, "out_native", "MacOS27-Native-Square")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_native import decode_pages, src_path, SLOTS, install_name, SPLIT  # noqa: E402
+from build_native import (decode_pages, fit_square, src_path, SLOTS,  # noqa: E402
+                          install_name, SPLIT, ZOOM)
 SRC_2X = os.environ.get(
     "MACOS27_SRC_2X",
     r"C:\Users\16896\Downloads\MacOS27-Windows-Cursors\MacOS27-2x")
@@ -236,13 +237,9 @@ def run(cur_dir, ani_dir):
             # would have hidden the IBeam drift that reached +6.5 px at 256.
             nat = nat1 if w_ <= SPLIT else nat2
             nw0, nh0, hx0, hy0 = nat[0], nat[1], nat[2], nat[3]
-            sc = h_ / nh0
-            ew = max(1, round(nw0 * sc))
-            eh = max(1, round(nh0 * sc))
-            if eh > h_:
-                eh = h_
-                ew = max(1, round(nw0 * h_ / nh0))
-            ox, oy = (w_ - ew) // 2, (h_ - eh) // 2
+            # Same transform the builder applies, including the arrow's 1.25x
+            # zoom (ZOOM): its 40 pt canvas is meant to be 1.25x the page.
+            ew, eh, ox, oy = fit_square(nat, w_, ZOOM.get(src_name, 1.0))
             # 1 px of slack covers the rounding Apple did when it picked the
             # hotspot on an odd-sized source; anything beyond that is a real
             # drift, so the tolerance must not scale with the page size.
@@ -417,7 +414,7 @@ def run(cur_dir, ani_dir):
 
     print("\n=== 7. installers ===")
     for f in ("install.inf", "install_hkcu.cmd", "install_hkcu.reg",
-              "restore.cmd", "refresh.vbs", "README.txt"):
+              "restore.cmd", "refresh.ps1", "README.txt"):
         if not os.path.exists(os.path.join(ROOT, f)):
             fail(f"{f} missing")
         else:
@@ -426,19 +423,19 @@ def run(cur_dir, ani_dir):
     # refresh.vbs is what makes the change take effect without a sign-out, so
     # it has to actually be there and declare the right call. Writing the
     # registry alone does nothing (the shell caches the cursor set).
-    vbs = open(os.path.join(ROOT, "refresh.vbs")).read()
-    if "SystemParametersInfo" not in vbs or "&H57" not in vbs:
+    vbs = open(os.path.join(ROOT, "refresh.ps1")).read()
+    if "SystemParametersInfo" not in vbs or "0x57" not in vbs:
         fail("refresh.vbs does not call SystemParametersInfo(SPI_SETCURSORS)")
     else:
-        ok("refresh.vbs calls SPI_SETCURSORS (&H57)")
+        ok("refresh.vbs calls SPI_SETCURSORS (0x57)")
     # fWinIni must be 0: UPDATEINIFILE|SENDCHANGE returns FALSE for this call,
     # so the in-memory refresh is the one that works.
-    if re.search(r"SystemParametersInfo\([^)]*,\s*0\)\s*=\s*0", vbs):
+    if "0x57, 0, [IntPtr]::Zero, 0" in vbs:
         ok("refresh.vbs uses fWinIni=0 (the in-memory refresh that works)")
     else:
         WARN.append("refresh.vbs: check fWinIni is the last 0 in the call")
     cmd = open(os.path.join(ROOT, "install_hkcu.cmd")).read()
-    if "refresh.vbs" in cmd:
+    if "refresh.ps1" in cmd:
         ok("install_hkcu.cmd reloads the pointer set after importing")
     else:
         fail("install_hkcu.cmd never calls SPI_SETCURSORS; the pointer will "
@@ -647,7 +644,7 @@ def run(cur_dir, ani_dir):
 
     # "the cursor did not change until sign-out": without SPI_SETCURSORS the
     # shell keeps the cursor set it cached at logon.
-    if "refresh.vbs" in open(os.path.join(ROOT, "install_hkcu.cmd")).read():
+    if "refresh.ps1" in open(os.path.join(ROOT, "install_hkcu.cmd")).read():
         ok("installer asks the shell to reload the pointer set")
     else:
         fail("installer never reloads the pointer set")
@@ -757,7 +754,7 @@ def run(cur_dir, ani_dir):
         if not _hit:
             continue
         _nat2 = decode_pages(open(src_path(SRC_2X, SLOT_SRC[_slot]), "rb").read())[0]
-        _exp = square_page(_nat2, 48)[4]
+        _exp = square_page(_nat2, 48, ZOOM.get(SLOT_SRC[_slot], 1.0))[4]
 
         def _edge(im):
             if np is not None:

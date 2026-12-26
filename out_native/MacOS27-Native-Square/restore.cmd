@@ -9,7 +9,7 @@ reg delete "HKCU\Control Panel\Cursors\Schemes" /v "MacOS 27 (Apple Native, squa
 if exist "%LOCALAPPDATA%\Microsoft\Windows\Cursors\MacOS27-Native-Square" (
   rd /S /Q "%LOCALAPPDATA%\Microsoft\Windows\Cursors\MacOS27-Native-Square"
 )
-cscript //nologo "%~dp0refresh.vbs" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0refresh.ps1"
 if errorlevel 1 goto :noflush
 echo.
 echo   Cleared, and the shell was told to reload. Windows falls back to the
@@ -18,7 +18,7 @@ echo.
 goto :done
 :noflush
 echo.
-echo   Cleared, but the pointer was not reloaded (cscript may be blocked).
+echo   Cleared, but the pointer was not reloaded.
 echo   Sign out and back in, or re-apply in the Pointers panel.
 :done
 echo.
