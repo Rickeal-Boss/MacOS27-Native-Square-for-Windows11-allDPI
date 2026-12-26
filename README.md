@@ -73,11 +73,11 @@ macOS 光标本身不是方的（箭头 28×40，I 形 23×22）。直接搬过�
 
 ### 全系统安装
 
-右键 `install.inf` → 安装。需要管理员权限，文件落到 `%SystemRoot%\Cursors\MacOS27-Native-Square`。
+> **请先完成上面的免管理员安装，再执行这一步。** `install_hkcu.cmd` 会把 `cur\` 和 `ani\`
+> 复制到包根目录，供 `install.inf` 的 `CopyFiles` 读取；如果手工安装，请先把它们从
+> `cur\` 和 `ani\` 复制到包根目录。
 
-> `install.inf` 的 `CopyFiles` 按 INF 自身所在目录解析文件名，所以 `.cur` / `.ani`
-> 必须与 `install.inf` 同级。`install_hkcu.cmd` 会自动把它们挪到位；手工安装的话请先把
-> `cur\` 和 `ani\` 里的文件复制到包根目录。
+右键 `install.inf` → 安装。需要管理员权限，文件落到 `%SystemRoot%\Cursors\MacOS27-Native-Square`。
 
 ### 还原
 
@@ -208,8 +208,10 @@ Two diagonal resize cursors are cross-assigned: the dump's `SizeNWSE.cur` draws
 `/` (NE-SW) and `SizeNESW.cur` draws `\` (NW-SE), the reverse of the Windows
 role names, so they are swapped when packaged.
 
-Install: unzip, run `out_native/MacOS27-Native-Square/install_hkcu.cmd`
-(no admin, no sign-out). `restore.cmd` puts the defaults back.
+Install: unzip, first run `out_native/MacOS27-Native-Square/install_hkcu.cmd`
+(no admin, no sign-out); then, if you also need the system-wide install,
+right-click `out_native/MacOS27-Native-Square/install.inf` → Install (admin).
+`restore.cmd` puts the defaults back.
 Verify: `python source/verify_native.py`.
 
 Cursor artwork © Apple Inc. Not affiliated with or endorsed by Apple.

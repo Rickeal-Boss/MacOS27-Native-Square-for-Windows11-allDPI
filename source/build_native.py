@@ -678,8 +678,9 @@ INSTALL
        Pointers, choose "%s", Apply.
 
   System-wide
-    Right-click install.inf > Install. Needs administrator rights; files go to
-    %%SystemRoot%%\\Cursors\\MacOS27-Native-%s.
+    Run the admin-free install above first: install_hkcu.cmd copies cur\\ and
+    ani\\ next to install.inf. Then right-click install.inf > Install. Needs
+    administrator rights; files go to %%SystemRoot%%\\Cursors\\MacOS27-Native-%s.
 
     An INF resolves the names in CopyFiles relative to its own folder, so the
     .cur and .ani files need to sit next to install.inf. install_hkcu.cmd does
