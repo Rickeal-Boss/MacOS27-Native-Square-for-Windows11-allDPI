@@ -9,7 +9,7 @@ macOS 27 "Golden Gate" 光标，按 Windows 的规则重新打包：**每一个�
 指针尺寸一改、或者 DPI 一高，Windows 就把那一张位图拉大，于是变糊。
 这里给每个角色补齐完整的方形页阶梯，让任何 DPI 下都是原生分辨率命中，而不是重采样。
 
-![48 px 档，浅色背景——150% / 175% 缩放下你看到的就是这一档](preview/final_48_light.png)
+![48 px 档，浅色背景](preview/final_48_light.png)
 
 ![48 px 档，深色背景](preview/final_48_dark.png)
 
@@ -48,14 +48,17 @@ macOS 光标本身不是方的（箭头 28×40，I 形 23×22）。直接搬过�
 所以每个页面都补成正方形，图形居中放置（**不拉伸**，比例保持原样），热点按补边偏移平移。
 补边后的方形页可以精确往返。
 
-## 两个光标单独缩放
+## 必要的修改
 
-大多数光标按画布高度等比放进页面，只有两个例外：
+- 大多数光标按画布高度等比放进页面，只有两个例外：
 
-- **正常选择**（以及复用它的 NWPen / UpArrow）放大至 1.25×。原因是，它的 macOS 画布是 28×40 pt，
-  比其他光标大约四分之一，显得偏小。
-- **忙（等待）**缩小至 0.75×。原因是，它是 48×48 的正方形画布，会在 64 px 页上直接占满空间
-  ，显得偏大。
+  - **正常选择**（以及复用它的 NWPen / UpArrow）放大至 1.25×。原因是，它的 macOS 画布是 28×40 pt，
+    比其他光标大约四分之一，显得偏小。
+  - **忙（等待）** 缩小至 0.75×。原因是，它是 48×48 的正方形画布，会在 64 px 页上直接占满空间
+    ，显得偏大。
+
+- 两个 **「对角线调整大小」** 光标互换。原因是：原图 `SizeNWSE.cur` 画的是 `/`（NE-SW），
+`SizeNESW.cur` 画的是 `\`（NW-SE），与 Windows 角色命名相反。
 
 ---
 
@@ -73,11 +76,10 @@ macOS 光标本身不是方的（箭头 28×40，I 形 23×22）。直接搬过�
 
 ### 全系统安装
 
-> **请先完成上面的免管理员安装，再执行这一步。** `install_hkcu.cmd` 会把 `cur\` 和 `ani\`
-> 复制到包根目录，供 `install.inf` 的 `CopyFiles` 读取；如果手工安装，请先把它们从
-> `cur\` 和 `ani\` 复制到包根目录。
-
-右键 `install.inf` → 安装。需要管理员权限，文件落到 `%SystemRoot%\Cursors\MacOS27-Native-Square`。
+1. **请先完成上面的免管理员安装，再执行这一步。** `install_hkcu.cmd` 会把 `cur\` 和 `ani\`
+   复制到包根目录，供 `install.inf` 的 `CopyFiles` 读取；如果手工安装，请先把它们从
+   `cur\` 和 `ani\` 复制到包根目录。
+2. 右键 `install.inf` → 安装。需要管理员权限，文件落到 `%SystemRoot%\Cursors\MacOS27-Native-Square`。
 
 ### 还原
 
@@ -100,8 +102,6 @@ Windows 11 用十七个指针角色，比大多数光标包填的多两个。这
 - **Person / Pin** 没有 macOS 对应物 → 用 dump `extras/` 里的四向移动箭头。
 - **NWPen / UpArrow** 复用箭头，macOS 本身不提供这两种光标。
 - **Help** 用 `extras/` 里带框的问号，而不是无框那个：Windows 在「选择帮助主题」时显示它，带框更易读。
-- **SizeNWSE / SizeNESW** 与 macOS 原图交叉映射：原图 `SizeNWSE.cur` 画的是 `/` 方向，
-  `SizeNESW.cur` 画的是 `\` 方向，与 Windows 角色命名相反，直接同名打包会方向互换。
 
 ---
 
@@ -196,7 +196,7 @@ carries a full ladder of square pages (24/32/48/64/96/128/192/256) so Windows
 Pages are square because a non-square page is resampled **and its hotspot is
 moved** — measured: a 24×32 page declaring (8,16) loads back as (11,16).
 
-Two cursors are scaled on their own, for two reasons:
+Two cursors are scaled on their own:
 
 - **Arrow** (Normal Select, plus NWPen / UpArrow which reuse it) is enlarged to
   1.25×. Its macOS canvas is 28×40 pt, about a quarter larger than the others,
@@ -208,10 +208,36 @@ Two diagonal resize cursors are cross-assigned: the dump's `SizeNWSE.cur` draws
 `/` (NE-SW) and `SizeNESW.cur` draws `\` (NW-SE), the reverse of the Windows
 role names, so they are swapped when packaged.
 
-Install: unzip, first run `out_native/MacOS27-Native-Square/install_hkcu.cmd`
-(no admin, no sign-out); then, if you also need the system-wide install,
-right-click `out_native/MacOS27-Native-Square/install.inf` → Install (admin).
-`restore.cmd` puts the defaults back.
+### Installation
+
+**Admin-free (recommended)**
+
+1. Download the repository source archive and unpack it to a permanent
+   location (not Downloads, a temp folder, OneDrive, or inside the zip).
+2. Open `out_native/MacOS27-Native-Square/` and run `install_hkcu.cmd`.
+   It copies the cursor files to
+   `%LOCALAPPDATA%\Microsoft\Windows\Cursors\MacOS27-Native-Square`, imports
+   the registry keys, and calls `SPI_SETCURSORS` so the shell reloads the
+   pointer immediately — no sign-out needed.
+3. If the last step is blocked by a security policy, the scheme is still
+   registered. Apply it manually in Settings → Bluetooth & devices → Mouse →
+   Additional mouse options → Pointers: choose
+   `MacOS 27 (Apple Native, square multi-size)`, then click Apply.
+
+**System-wide installation**
+
+1. Complete the admin-free installation above first. `install_hkcu.cmd` copies
+   `cur\` and `ani\` to the package root so `install.inf`'s `CopyFiles` can
+   read them. If installing by hand, copy the files from `cur\` and `ani\` to
+   the package root first.
+2. Right-click `install.inf` → Install. Administrator rights are required;
+   files go to `%SystemRoot%\Cursors\MacOS27-Native-Square`.
+
+**Restore**
+
+Run `restore.cmd` to clear the registry keys and reload; no sign-out is needed
+either.
+
 Verify: `python source/verify_native.py`.
 
 Cursor artwork © Apple Inc. Not affiliated with or endorsed by Apple.
